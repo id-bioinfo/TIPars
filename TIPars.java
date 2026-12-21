@@ -35,6 +35,7 @@ public class TIPars{
     private static String internalnode_nidname = "label";
     private static HashMap <FlexibleNode, Integer> node2edge = new HashMap <FlexibleNode, Integer>();
     private static String[] placements = null;
+    private static String[] placements_pam = null; //new add on 20261221
     private static int edge_number = 1;
 
     private static ArrayList <String> stringSequencesList = new ArrayList<String>();                   ///fasta: store taxaseq and ancseq, ordered follow the seqIdxMap
@@ -172,6 +173,7 @@ public class TIPars{
       
         MyFlexibleTree best_mynewTree = null;
         String placementStrings = "";
+        String placementStrings_pam = "";
         ///the first element of selectedNodeList is the best node to be inserted
         for(int k=0; k < selectedNodeList.size(); ++k)
         {
@@ -227,15 +229,15 @@ public class TIPars{
             else if(selectedScores[0] <= MinDoubleNumLimit)
             {
            	    ABQ_brlen[0] = 0.0;
-               ABQ_brlen[1] = original_branchAB;
-               ABQ_brlen[2] = pqlen;
+                ABQ_brlen[1] = original_branchAB;
+                ABQ_brlen[2] = pqlen;
             }
             else {
-           	    double Pratio = selectedScores[0]/((double)(selectedScores[0]+selectedScores[1]));
-           	    double newNodePLength = original_branchAB*Pratio;
+           	   double Pratio = selectedScores[0]/((double)(selectedScores[0]+selectedScores[1]));
+           	   double newNodePLength = original_branchAB*Pratio;
                double newNodeBLength = original_branchAB*(1.0-Pratio);
                
-           	ABQ_brlen[0] = newNodePLength;
+           	   ABQ_brlen[0] = newNodePLength;
                ABQ_brlen[1] = newNodeBLength;
                ABQ_brlen[2] = pqlen;
             }
@@ -253,6 +255,9 @@ public class TIPars{
          	    placementStrings += "[" + node2edge.get((FlexibleNode) mytree.getNode(selectedNodeBIndex)) + ", " + ABQ_brlen[0]  + ", " + ABQ_brlen[2] +  "]";
          	    if(k < selectedNodeList.size()-1) placementStrings += ",\n\t";
          	    else placementStrings += "\n\t";
+         	    
+         	    //new add on 20261221
+          	    placementStrings_pam += qname + "," + selectAName + "," + selectedBnid + "," + ABQ_brlen[0] + "," + ABQ_brlen[1] + "," + ABQ_brlen[2] + "\n"; 
             }
            
             if(k > 0) continue;
@@ -329,6 +334,7 @@ public class TIPars{
         if (otype.equals("placement")) {
     	    String placeInfo = "\t{\"p\":[\n\t" +  placementStrings +  "],\n\t" + "\"n\":[\"" + qname + "\"]}";
             placements[ii] = placeInfo;
+            placements_pam[ii] = placementStrings_pam;
             return mytree;
         }
         return best_mynewTree;
@@ -368,6 +374,7 @@ public class TIPars{
         MyFlexibleTree best_mynewTree = null;
       
         String placementStrings = "";
+        String placementStrings_pam = "";
         for(int k=0; k < selectedNodeList.size(); ++k)
         {
     	    FlexibleNode selectedNode = selectedNodeList.get(k); 
@@ -444,6 +451,9 @@ public class TIPars{
         	    placementStrings += "[" + node2edge.get((FlexibleNode) mytree.getNode(selectedNodeBIndex)) + ", " + ABQ_brlen[0]  + ", " + ABQ_brlen[2] +  "]";
         	    if(k < selectedNodeList.size()-1) placementStrings += ",\n\t";
         	    else placementStrings += "\n\t";
+        	    
+        	    //new add on 20261221
+          	    placementStrings_pam += qname + "," + selectAName + "," + selectedBnid + "," + ABQ_brlen[0] + "," + ABQ_brlen[1] + "," + ABQ_brlen[2] + "\n";        	    
             }
 
             if(k > 0) continue;
@@ -513,6 +523,7 @@ public class TIPars{
         if (otype.equals("placement")) {
     	    String placeInfo = "\t{\"p\":[\n\t" +  placementStrings +  "],\n\t" + "\"n\":[\"" + qname + "\"]}";
             placements[ii] = placeInfo;
+            placements_pam[ii] = placementStrings_pam;
             return mytree;
         }
         return best_mynewTree;
@@ -1714,8 +1725,10 @@ public class TIPars{
     public static void writeToTree(Tree tree, String fn, String otype) {
         try {
             StringBuilder buffer = new StringBuilder();
+            StringBuilder buffer_pam = new StringBuilder();
             if (otype.equals("placement")) {
                 buffer.append("{\n\t\"tree\": \"");
+                buffer_pam.append("query,nodeA,nodeB,brAP,brPB,brPQ\n");
             }
             toNewick(tree, (FlexibleNode) tree.getRoot(), buffer, otype);
             buffer.append(';');
@@ -1729,16 +1742,21 @@ public class TIPars{
                     } else {
                         buffer.append(",\n");
                     }
+                    buffer_pam.append(placements_pam[i]); 
                 }
                 buffer.append("\t\"metadata\": {\"info\": \"placement using TIPars\"},\n");
                 buffer.append("\t\"version\": 201703,\n");
                 buffer.append("\t\"fields\": [\"edge_num\", \"distal_length\", \"pendant_length\"\n\t]\n}\n");
+                
+                PrintStream out_pam = new PrintStream(new FileOutputStream(new File(fn + "_pam.csv")));
+                out_pam.print(buffer_pam);
+                out_pam.close();
             }
 
             PrintStream out = new PrintStream(new FileOutputStream(new File(fn)));
             out.println(buffer.toString());
             out.close();
-   
+            
         } catch(Exception e){
             e.printStackTrace();
         }
@@ -2164,9 +2182,6 @@ public class TIPars{
     }
     
     public static void main(String[] args) { 
-     	
-    	
-    	
         String insfn = "";
         String intfn = "";
         String inafn = "";
@@ -2266,7 +2281,8 @@ public class TIPars{
                     myAdd.setupHashtableOfnode2seqName();
 
                     if(!printDisInfoOnScreen)
-                    {
+                    {   
+                    	//progress bar
                         for (int j = 0; j < progressInfo.length(); j++) System.out.print("\b");
                         progressInfo = (i+1) + "/" + queryIdxs.size();
                         System.out.print(progressInfo);
@@ -2302,6 +2318,7 @@ public class TIPars{
             	ArrayList<Integer> queryIdxs = new ArrayList<Integer>(queryList.keySet());
                 queryIdxs.sort(Comparator.naturalOrder());
                 placements = new String[queryIdxs.size()];
+                placements_pam = new String[queryIdxs.size()];
                 for (int i=0; i<queryIdxs.size(); i++) {
                  	int idx = queryIdxs.get(i);
                     String name = queryList.get(idx);
@@ -2324,6 +2341,7 @@ public class TIPars{
              	ArrayList<Integer> queryIdxs = new ArrayList<Integer>(queryList.keySet());
                 queryIdxs.sort(Comparator.naturalOrder());
                 placements = new String[queryIdxs.size()];
+                placements_pam = new String[queryIdxs.size()];
                 for (int i=0; i<queryIdxs.size(); i++) {
                  	int idx = queryIdxs.get(i);
                  	String name = queryList.get(idx);
